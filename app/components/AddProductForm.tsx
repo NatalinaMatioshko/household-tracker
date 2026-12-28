@@ -2,8 +2,14 @@
 
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { NewProductInput, ProductCategory } from "./types";
-import { CATEGORY_LABELS, CATEGORY_OPTIONS, optionalText } from "./types";
+import {
+  CATEGORY_LABELS,
+  CATEGORY_OPTIONS,
+  defaultAccentForCategory,
+  optionalText,
+} from "./types";
 import DatePicker from "./DatePicker";
+import ImageUploadField from "./ImageUploadField";
 
 export type AddProductFormHandle = {
   open: () => void;
@@ -19,6 +25,8 @@ const emptyForm = () => ({
   name: "",
   brand: "",
   category: "HYGIENE" as ProductCategory,
+  image: undefined as string | undefined,
+  accentColor: defaultAccentForCategory("HYGIENE"),
   datePurchased: "",
   price: 0,
   quantity: 1,
@@ -86,6 +94,8 @@ const AddProductForm: React.FC<AddProductFormProps> = ({
         name: newProduct.name.trim(),
         brand: optionalText(newProduct.brand),
         category: newProduct.category,
+        image: newProduct.image,
+        accentColor: newProduct.accentColor,
         datePurchased: newProduct.datePurchased,
         price: newProduct.price,
         quantity: newProduct.quantity || 1,
@@ -206,13 +216,27 @@ const AddProductForm: React.FC<AddProductFormProps> = ({
                       className={`pill-option${newProduct.category === option ? " is-selected" : ""}`}
                       aria-pressed={newProduct.category === option}
                       onClick={() =>
-                        setNewProduct({ ...newProduct, category: option })
+                        setNewProduct({
+                          ...newProduct,
+                          category: option,
+                          accentColor: defaultAccentForCategory(option),
+                        })
                       }
                     >
                       {CATEGORY_LABELS[option]}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="add-form-span-2">
+                <ImageUploadField
+                  value={newProduct.image}
+                  onChange={(image) =>
+                    setNewProduct({ ...newProduct, image })
+                  }
+                  id="product-image"
+                />
               </div>
 
               <div>
@@ -330,9 +354,6 @@ const AddProductForm: React.FC<AddProductFormProps> = ({
                   Скасувати
                 </button>
               </div>
-              <p className="add-form-footnote">
-                Дані зберігаються у вашому акаунті (PostgreSQL).
-              </p>
             </div>
           </div>
         </div>

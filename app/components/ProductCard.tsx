@@ -3,13 +3,16 @@
 import React, { useId, useState } from "react";
 import type { Product, Purchase, NewPurchaseForm } from "./types";
 import {
+  ACCENT_SWATCHES,
   CATEGORY_LABELS,
+  defaultAccentForCategory,
   emptyNewPurchase,
   formatDateUk,
   formatPrice,
   optionalText,
 } from "./types";
 import DatePicker from "./DatePicker";
+import ImageUploadField from "./ImageUploadField";
 
 export type AddPurchaseInput = {
   datePurchased: string;
@@ -24,6 +27,7 @@ interface ProductCardProps {
   product: Product;
   onDelete: (productId: string) => void;
   onEditProduct: (product: Product) => void;
+  onUpdateProduct: (productId: string, patch: Partial<Product>) => void;
   onEditPurchase: (product: Product, purchase: Purchase) => void;
   onDeletePurchase: (productId: string, purchaseId: string) => void;
   onFixDateEnded: (
@@ -48,6 +52,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onDelete,
   onEditProduct,
+  onUpdateProduct,
   onEditPurchase,
   onDeletePurchase,
   onFixDateEnded,
@@ -59,6 +64,9 @@ const ProductCard: React.FC<ProductCardProps> = ({
   const [newPurchase, setNewPurchase] =
     useState<NewPurchaseForm>(emptyNewPurchase);
   const panelId = useId();
+
+  const accent =
+    product.accentColor ?? defaultAccentForCategory(product.category);
 
   const canAddPurchase =
     Boolean(newPurchase.datePurchased) && newPurchase.price > 0 && !pending;
@@ -101,9 +109,17 @@ const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <article
       className={`product-card fob-card section-surface h-full overflow-hidden transition-[border-color,box-shadow] duration-300 ${expanded ? "is-expanded" : ""}`}
+      style={{ "--fob-accent": accent } as React.CSSProperties}
     >
       <div className="fob-card-body">
         <div className="fob-card-top">
+          <ImageUploadField
+            variant="slot"
+            value={product.image}
+            onChange={(image) => onUpdateProduct(product.id, { image })}
+            id={`photo-${product.id}`}
+          />
+
           <div className="fob-card-controls">
             <h3 className="fob-card-title">{product.name}</h3>
             <div className="fob-card-subtitle">
@@ -127,6 +143,38 @@ const ProductCard: React.FC<ProductCardProps> = ({
               <p className="fob-card-meta-line is-muted">
                 Немає покупок — відкрийте деталі
               </p>
+            ) : null}
+
+            {expanded ? (
+              <div className="fob-control-block">
+                <span className="fob-control-label">Колір:</span>
+                <div
+                  className="fob-swatch-row fob-swatch-row-touch"
+                  role="radiogroup"
+                  aria-label="Колір акценту"
+                >
+                  {ACCENT_SWATCHES.map((swatch) => {
+                    const selected =
+                      accent.toLowerCase() === swatch.toLowerCase();
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className={`fob-swatch${selected ? " is-selected" : ""}`}
+                        style={{ backgroundColor: swatch }}
+                        onClick={() =>
+                          onUpdateProduct(product.id, {
+                            accentColor: swatch,
+                          })
+                        }
+                        title={swatch}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             ) : null}
           </div>
         </div>
