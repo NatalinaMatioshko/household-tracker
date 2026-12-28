@@ -1,13 +1,22 @@
 import type { NextConfig } from "next";
 
 /**
- * Node-compatible Next.js config (Auth.js + Prisma need a server runtime).
- * Static GitHub Pages export was removed in Phase 3.
+ * Static client-only app: data lives in browser localStorage.
+ * Optional GitHub Pages basePath when GITHUB_PAGES=true.
  */
+const isGitHubPages = process.env.GITHUB_PAGES === "true";
+
 const nextConfig: NextConfig = {
+  output: "export",
   images: {
     unoptimized: true,
   },
+  ...(isGitHubPages
+    ? {
+        basePath: "/household-tracker",
+        assetPrefix: "/household-tracker/",
+      }
+    : {}),
 };
 
 export default nextConfig;

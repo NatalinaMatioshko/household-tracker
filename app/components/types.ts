@@ -1,4 +1,4 @@
-/** Product categories — matches Prisma enum Category. */
+/** Product categories used in the local UI. */
 export type ProductCategory =
   | "HYGIENE"
   | "CARE"
@@ -44,7 +44,40 @@ export interface Product {
   name: string;
   brand?: string;
   category: ProductCategory;
+  /** Compressed JPEG/PNG data URL */
+  image?: string;
+  /** Pastel accent swatch hex */
+  accentColor?: string;
   purchases: Purchase[];
+}
+
+/** Soft pastel swatches (FoB-style color row) */
+export const ACCENT_SWATCHES = [
+  "#A8D4F0",
+  "#C9B8E8",
+  "#B8E0D2",
+  "#F5C9B8",
+  "#F0D6DE",
+  "#D7E8F4",
+  "#E4DFF0",
+  "#F3D0C8",
+  "#D8EFE8",
+  "#F5DDD4",
+] as const;
+
+export type AccentSwatch = (typeof ACCENT_SWATCHES)[number];
+
+const CATEGORY_ACCENTS: Record<ProductCategory, string> = {
+  HYGIENE: ACCENT_SWATCHES[2],
+  CARE: ACCENT_SWATCHES[3],
+  HOUSEHOLD_CHEMICALS: ACCENT_SWATCHES[0],
+  LAUNDRY: ACCENT_SWATCHES[5],
+  KITCHEN: ACCENT_SWATCHES[9],
+  OTHER: ACCENT_SWATCHES[1],
+};
+
+export function defaultAccentForCategory(category: ProductCategory): string {
+  return CATEGORY_ACCENTS[category] ?? ACCENT_SWATCHES[2];
 }
 
 export interface NewPurchaseForm {
@@ -70,6 +103,8 @@ export interface NewProductInput {
   name: string;
   brand?: string;
   category: ProductCategory;
+  image?: string;
+  accentColor?: string;
   datePurchased: string;
   price: number;
   quantity: number;

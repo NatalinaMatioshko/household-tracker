@@ -1,21 +1,14 @@
 "use client";
 
-import React, { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import React, { useRef, useState } from "react";
 import type { NewProductInput, Product, Purchase } from "./components/types";
-import { optionalText, sortProductsByPurchaseDate } from "./components/types";
+import {
+  defaultAccentForCategory,
+  optionalText,
+  sortProductsByPurchaseDate,
+} from "./components/types";
 import type { AddPurchaseInput } from "./components/ProductCard";
-import {
-  createProduct,
-  deleteProduct as deleteProductAction,
-  updateProduct as updateProductAction,
-} from "@/app/actions/products";
-import {
-  createPurchase,
-  deletePurchase as deletePurchaseAction,
-  setPurchaseDateEnded,
-  updatePurchase as updatePurchaseAction,
-} from "@/app/actions/purchases";
+import { useProducts } from "./components/useProducts";
 import AddProductForm, {
   type AddProductFormHandle,
 } from "./components/AddProductForm";
@@ -28,136 +21,114 @@ import EditPurchaseModal, {
   emptyEditingPurchase,
   type EditingPurchaseState,
 } from "./components/EditPurchaseModal";
-import SignOutButton from "./components/SignOutButton";
-
-type HouseholdTrackerProps = {
-  initialProducts: Product[];
-  userLabel?: string;
-  loadError?: string | null;
-};
-
-const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
-  initialProducts,
-  userLabel,
-  loadError,
-}) => {
-  const router = useRouter();
-  const [, startTransition] = useTransition();
-  const products = sortProductsByPurchaseDate(initialProducts);
+const HouseholdTracker: React.FC = () => {
+  const { products, setProducts } = useProducts();
+  const sortedProducts = sortProductsByPurchaseDate(products);
   const addFormRef = useRef<AddProductFormHandle>(null);
-
-  const [addError, setAddError] = useState<string | null>(null);
-  const [productError, setProductError] = useState<string | null>(null);
-  const [purchaseError, setPurchaseError] = useState<string | null>(null);
-  const [productPending, setProductPending] = useState(false);
-  const [purchasePending, setPurchasePending] = useState(false);
-
-  const refresh = () => {
-    startTransition(() => {
-      router.refresh();
-    });
-  };
-
-  const openAddForm = (event?: React.MouseEvent<HTMLAnchorElement>) => {
-    event?.preventDefault();
-    addFormRef.current?.open();
-  };
 
   const [editingProduct, setEditingProduct] =
     useState<EditingProductState>(emptyEditingProduct);
   const [editingPurchase, setEditingPurchase] =
     useState<EditingPurchaseState>(emptyEditingPurchase);
 
-  const addProduct = async (input: NewProductInput) => {
-    setAddError(null);
-
-    const productResult = await createProduct({
-      name: input.name,
-      ...(input.brand ? { brand: input.brand } : {}),
-      category: input.category,
-    });
-    if (!productResult.ok) {
-      setAddError(productResult.error);
-      throw new Error(productResult.error);
-    }
-
-    const purchaseResult = await createPurchase({
-      productId: productResult.data.id,
-      datePurchased: input.datePurchased,
-      price: input.price,
-      quantity: input.quantity,
-      ...(input.store ? { store: input.store } : {}),
-      ...(input.notes ? { notes: input.notes } : {}),
-    });
-    if (!purchaseResult.ok) {
-      setAddError(purchaseResult.error);
-      throw new Error(purchaseResult.error);
-    }
-
-    refresh();
+  const openAddForm = (event?: React.MouseEvent<HTMLAnchorElement>) => {
+    event?.preventDefault();
+    addFormRef.current?.open();
   };
 
-  const addPurchaseToProduct = async (
+  const addProduct = (input: NewProductInput) => {
+    const purchase: Purchase = {
+      id: crypto.randomUUID(),
+      datePurchased: input.datePurchased,
+      dateEnded: null,
+      price: input.price,
+      quantity: input.quantity || 1,
+      store: optionalText(input.store),
+      notes: optionalText(input.notes),
+    };
+
+    const product: Product = {
+      id: crypto.randomUUID(),
+      name: input.name.trim(),
+      brand: optionalText(input.brand),
+      category: input.category,
+      image: input.image,
+      accentColor:
+        input.accentColor ?? defaultAccentForCategory(input.category),
+      purchases: [purchase],
+    };
+
+    setProducts([...products, product]);
+  };
+
+  const updateProduct = (productId: string, patch: Partial<Product>) => {
+    setProducts(
+      products.map((p) => (p.id === productId ? { ...p, ...patch } : p)),
+    );
+  };
+
+  const addPurchaseToProduct = (
     productId: string,
-    purchase: AddPurchaseInput,
+    purchaseInput: AddPurchaseInput,
   ) => {
-    const result = await createPurchase({
-      productId,
-      datePurchased: purchase.datePurchased,
-      ...(purchase.dateEnded ? { dateEnded: purchase.dateEnded } : {}),
-      price: purchase.price,
-      quantity: purchase.quantity,
-      ...(purchase.store ? { store: purchase.store } : {}),
-      ...(purchase.notes ? { notes: purchase.notes } : {}),
-    });
-    if (!result.ok) {
-      throw new Error(result.error);
-    }
-    refresh();
+    const purchase: Purchase = {
+      id: crypto.randomUUID(),
+      datePurchased: purchaseInput.datePurchased,
+      dateEnded: purchaseInput.dateEnded || null,
+      price: purchaseInput.price,
+      quantity: purchaseInput.quantity || 1,
+      store: optionalText(purchaseInput.store),
+      notes: optionalText(purchaseInput.notes),
+    };
+
+    setProducts(
+      products.map((p) =>
+        p.id === productId
+          ? { ...p, purchases: [...p.purchases, purchase] }
+          : p,
+      ),
+    );
   };
 
   const fixDateEnded = (
-    _productId: string,
+    productId: string,
     purchaseId: string,
     dateEnded: string,
   ) => {
-    void (async () => {
-      const result = await setPurchaseDateEnded({
-        purchaseId,
-        dateEnded: dateEnded || null,
-      });
-      if (!result.ok) {
-        window.alert(result.error);
-        return;
-      }
-      refresh();
-    })();
+    setProducts(
+      products.map((p) =>
+        p.id === productId
+          ? {
+              ...p,
+              purchases: p.purchases.map((pk) =>
+                pk.id === purchaseId
+                  ? { ...pk, dateEnded: dateEnded || null }
+                  : pk,
+              ),
+            }
+          : p,
+      ),
+    );
   };
 
   const removeProduct = (id: string) => {
-    void (async () => {
-      const result = await deleteProductAction({ productId: id });
-      if (!result.ok) {
-        window.alert(result.error);
-        return;
-      }
-      refresh();
-    })();
+    setProducts(products.filter((p) => p.id !== id));
   };
 
-  const removePurchase = (_productId: string, purchaseId: string) => {
-    void (async () => {
-      const result = await deletePurchaseAction({ purchaseId });
-      if (!result.ok) {
-        window.alert(result.error);
-        return;
-      }
-      refresh();
-    })();
+  const removePurchase = (productId: string, purchaseId: string) => {
+    setProducts(
+      products.map((p) =>
+        p.id === productId
+          ? {
+              ...p,
+              purchases: p.purchases.filter((pk) => pk.id !== purchaseId),
+            }
+          : p,
+      ),
+    );
   };
 
   const openEditProduct = (product: Product) => {
-    setProductError(null);
     setEditingProduct({
       isOpen: true,
       productId: product.id,
@@ -170,30 +141,22 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
   const saveEditProduct = () => {
     if (!editingProduct.productId || !editingProduct.name.trim()) return;
 
-    void (async () => {
-      setProductPending(true);
-      setProductError(null);
-      try {
-        const result = await updateProductAction({
-          productId: editingProduct.productId,
-          name: editingProduct.name.trim(),
-          brand: optionalText(editingProduct.brand) ?? null,
-          category: editingProduct.category,
-        });
-        if (!result.ok) {
-          setProductError(result.error);
-          return;
-        }
-        setEditingProduct(emptyEditingProduct());
-        refresh();
-      } finally {
-        setProductPending(false);
-      }
-    })();
+    setProducts(
+      products.map((p) =>
+        p.id === editingProduct.productId
+          ? {
+              ...p,
+              name: editingProduct.name.trim(),
+              brand: optionalText(editingProduct.brand),
+              category: editingProduct.category,
+            }
+          : p,
+      ),
+    );
+    setEditingProduct(emptyEditingProduct());
   };
 
   const openEditPurchase = (_product: Product, purchase: Purchase) => {
-    setPurchaseError(null);
     setEditingPurchase({
       isOpen: true,
       productId: _product.id,
@@ -209,35 +172,37 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
 
   const saveEditPurchase = () => {
     if (
+      !editingPurchase.productId ||
       !editingPurchase.purchaseId ||
       !editingPurchase.datePurchased ||
       editingPurchase.price <= 0
-    )
+    ) {
       return;
+    }
 
-    void (async () => {
-      setPurchasePending(true);
-      setPurchaseError(null);
-      try {
-        const result = await updatePurchaseAction({
-          purchaseId: editingPurchase.purchaseId,
-          datePurchased: editingPurchase.datePurchased,
-          dateEnded: editingPurchase.dateEnded || null,
-          price: editingPurchase.price,
-          quantity: editingPurchase.quantity || 1,
-          store: optionalText(editingPurchase.store) ?? null,
-          notes: optionalText(editingPurchase.notes) ?? null,
-        });
-        if (!result.ok) {
-          setPurchaseError(result.error);
-          return;
-        }
-        setEditingPurchase(emptyEditingPurchase());
-        refresh();
-      } finally {
-        setPurchasePending(false);
-      }
-    })();
+    setProducts(
+      products.map((p) =>
+        p.id === editingPurchase.productId
+          ? {
+              ...p,
+              purchases: p.purchases.map((pk) =>
+                pk.id === editingPurchase.purchaseId
+                  ? {
+                      ...pk,
+                      datePurchased: editingPurchase.datePurchased,
+                      dateEnded: editingPurchase.dateEnded || null,
+                      price: editingPurchase.price,
+                      quantity: editingPurchase.quantity || 1,
+                      store: optionalText(editingPurchase.store),
+                      notes: optionalText(editingPurchase.notes),
+                    }
+                  : pk,
+              ),
+            }
+          : p,
+      ),
+    );
+    setEditingPurchase(emptyEditingPurchase());
   };
 
   return (
@@ -253,11 +218,6 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
             household <span>—</span> tracker
           </a>
           <div className="site-nav-side is-right site-nav-actions">
-            {userLabel ? (
-              <span className="site-nav-user" title={userLabel}>
-                {userLabel}
-              </span>
-            ) : null}
             <a
               href="#add-product"
               className="btn btn-primary site-nav-cta"
@@ -265,7 +225,6 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
             >
               Додати
             </a>
-            <SignOutButton />
           </div>
         </div>
       </header>
@@ -277,22 +236,12 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
             Ось ваш список засобів
           </h1>
           <p className="hero-lead">
-            Покупки, ціни й коли що закінчилося — у спокійному порядку.
+            Покупки, ціни й коли що закінчилося.
           </p>
         </section>
 
-        {loadError ? (
-          <p className="auth-error mb-6" role="alert">
-            {loadError}
-          </p>
-        ) : null}
-
         <div className="space-y-8 sm:space-y-12 md:space-y-14">
-          <AddProductForm
-            ref={addFormRef}
-            onAdd={addProduct}
-            error={addError}
-          />
+          <AddProductForm ref={addFormRef} onAdd={addProduct} />
 
           <section
             id="products"
@@ -326,7 +275,7 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
               </div>
             ) : (
               <div className="fob-product-grid">
-                {products.map((product, index) => (
+                {sortedProducts.map((product, index) => (
                   <div
                     key={product.id}
                     className="animate-rise"
@@ -336,6 +285,7 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
                       product={product}
                       onDelete={removeProduct}
                       onEditProduct={openEditProduct}
+                      onUpdateProduct={updateProduct}
                       onEditPurchase={openEditPurchase}
                       onDeletePurchase={removePurchase}
                       onFixDateEnded={fixDateEnded}
@@ -354,8 +304,6 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
         onChange={setEditingProduct}
         onSave={saveEditProduct}
         onCancel={() => setEditingProduct(emptyEditingProduct())}
-        pending={productPending}
-        error={productError}
       />
 
       <EditPurchaseModal
@@ -363,8 +311,6 @@ const HouseholdTracker: React.FC<HouseholdTrackerProps> = ({
         onChange={setEditingPurchase}
         onSave={saveEditPurchase}
         onCancel={() => setEditingPurchase(emptyEditingPurchase())}
-        pending={purchasePending}
-        error={purchaseError}
       />
     </div>
   );
